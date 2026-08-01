@@ -1,0 +1,21 @@
+name: build
+
+on:
+  push:
+    branches: ['main']
+  pull_request:
+
+jobs:
+  windows-x64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test
+        shell: pwsh
+        run: .\scripts\build.ps1 -Configuration Release -Test
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChromaLite-windows-x64
+          path: dist/ChromaLite.exe
+          if-no-files-found: error

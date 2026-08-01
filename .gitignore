@@ -1,0 +1,16 @@
+# Build outputs
+/build/
+/dist/
+/.tools/
+*.obj
+*.res
+*.pdb
+*.ilk
+
+# Editors and Windows
+.vs/
+.vscode/
+*.user
+*.suo
+Thumbs.db
+Desktop.ini

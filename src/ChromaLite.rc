@@ -1,0 +1,36 @@
+#include <windows.h>
+#include "resource.h"
+
+IDR_MANIFEST RT_MANIFEST "app.manifest"
+
+IDR_VERSION VERSIONINFO
+ FILEVERSION 0,1,0,0
+ PRODUCTVERSION 0,1,0,0
+ FILEFLAGSMASK 0x3fL
+#ifdef _DEBUG
+ FILEFLAGS 0x1L
+#else
+ FILEFLAGS 0x0L
+#endif
+ FILEOS 0x40004L
+ FILETYPE 0x1L
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "080404b0"
+        BEGIN
+            VALUE "CompanyName", "ChromaLite contributors\0"
+            VALUE "FileDescription", "ChromaLite 显示器画面调整工具\0"
+            VALUE "FileVersion", "0.1.0\0"
+            VALUE "InternalName", "ChromaLite\0"
+            VALUE "OriginalFilename", "ChromaLite.exe\0"
+            VALUE "ProductName", "ChromaLite\0"
+            VALUE "ProductVersion", "0.1.0\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0804, 1200
+    END
+END

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="180" viewBox="0 0 760 180" role="img" aria-labelledby="title desc">
+  <title id="title">ChromaLite</title>
+  <desc id="desc">ChromaLite gradient C mark and wordmark</desc>
+  <defs>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7c3aed"/>
+      <stop offset="0.55" stop-color="#2563eb"/>
+      <stop offset="1" stop-color="#06b6d4"/>
+    </linearGradient>
+    <linearGradient id="word" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0.55" stop-color="#e2e8f0"/>
+      <stop offset="1" stop-color="#38bdf8"/>
+    </linearGradient>
+  </defs>
+  <rect width="760" height="180" rx="36" fill="#0b1019"/>
+  <rect x="42" y="34" width="112" height="112" rx="31" fill="url(#brand)"/>
+  <text x="98" y="116" fill="#fff" font-family="Segoe UI, sans-serif" font-size="70" font-weight="700" text-anchor="middle">C</text>
+  <text x="184" y="104" fill="url(#word)" font-family="Segoe UI, sans-serif" font-size="68" font-weight="650">ChromaLite</text>
+  <text x="188" y="135" fill="#64748b" font-family="Segoe UI, sans-serif" font-size="18" letter-spacing="4">DISPLAY, REFINED</text>
+</svg>
