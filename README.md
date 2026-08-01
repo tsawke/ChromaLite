@@ -8,7 +8,7 @@
 
 ChromaLite 延续 GammaPanel“实时调整 + 方案保存 + 快捷键切换”的核心体验，并针对现代 Windows 补上多显示器、系统托盘、高 DPI、DDC/CI 硬件背光和休眠恢复。
 
-> 当前版本：`0.1.0`，处于个人使用导向的早期版本。
+> 当前版本：`0.2.0`，处于个人使用导向的早期版本。English documentation: [README.en.md](README.en.md).
 
 ## 已实现
 
@@ -22,6 +22,7 @@ ChromaLite 延续 GammaPanel“实时调整 + 方案保存 + 快捷键切换”�
 - 开机启动开关
 - 显示器重连、分辨率变化和睡眠唤醒后自动重新发现并恢复
 - 原生 Direct2D 深色界面、Per-Monitor V2 高 DPI 支持
+- 中文 / English 运行时切换；首次启动自动跟随 Windows 显示语言
 - 单实例运行、INI 本地持久化、无网络请求
 
 ## 操作方式

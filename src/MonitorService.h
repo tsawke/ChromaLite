@@ -30,8 +30,10 @@ public:
 
     MonitorService(const MonitorService&) = delete;
     MonitorService& operator=(const MonitorService&) = delete;
+    MonitorService(MonitorService&& other) noexcept;
+    MonitorService& operator=(MonitorService&& other) noexcept;
 
-    void Refresh();
+    void Refresh(bool probeHardware = true);
     [[nodiscard]] const std::vector<MonitorDevice>& Monitors() const { return monitors_; }
     [[nodiscard]] bool HasBacklightSupport(bool all, int selected) const;
     [[nodiscard]] int CurrentBacklightPercent(bool all, int selected) const;
@@ -46,6 +48,7 @@ private:
     void ReleasePhysicalMonitors();
 
     std::vector<MonitorDevice> monitors_;
+    bool probeHardware_ = true;
 };
 
 } // namespace chromalite

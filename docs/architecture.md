@@ -12,6 +12,7 @@ ChromaLite 面向 Windows 10/11 x64，优先级依次是：可恢复、响应快
 | `MonitorService` | 逻辑/物理显示器枚举、Gamma Ramp、DDC/CI 背光读写 |
 | `SettingsStore` | 用户设置、预设和开机启动注册表项 |
 | `ColorRamp` | 无平台状态的色彩曲线计算，可单元测试 |
+| `Localization` | 中文 / English 静态资源表与运行时查找 |
 
 ## 色彩管线
 
@@ -28,7 +29,7 @@ ChromaLite 面向 Windows 10/11 x64，优先级依次是：可恢复、响应快
 
 ## 硬件背光
 
-每次刷新时通过 `EnumDisplayMonitors` 找到逻辑显示器，再用 `GetPhysicalMonitorsFromHMONITOR` 获取物理句柄。只有 `GetMonitorBrightness` 成功后才向界面暴露硬件背光滑杆。
+启动时先通过 `EnumDisplayMonitors` 快速发现逻辑显示器并进入消息循环；可能阻塞的 DDC/CI 能力探测在后台线程完成，再把完整结果交回 UI。后台探测通过 `GetPhysicalMonitorsFromHMONITOR` 获取物理句柄，只有 `GetMonitorBrightness` 成功后才向界面暴露硬件背光滑杆。
 
 拖动硬件背光使用 160 ms 防抖，避免持续发送 MCCS 命令。所有物理句柄在重新枚举和应用退出时通过 `DestroyPhysicalMonitors` 释放。
 
@@ -44,3 +45,7 @@ ChromaLite 面向 Windows 10/11 x64，优先级依次是：可恢复、响应快
 - 用户设置：`%APPDATA%\ChromaLite\settings.ini`
 - 开机启动：`HKCU\Software\Microsoft\Windows\CurrentVersion\Run\ChromaLite`
 - 无管理员权限、无服务、无驱动、无遥测、无网络访问
+
+## 本地化
+
+首次运行根据 Windows UI 语言选择中文或 English，其他系统语言默认使用 English。用户可从侧边栏即时切换，选择写入 INI；主窗口、状态提示、预设弹窗、托盘菜单和托盘通知共享同一资源表。

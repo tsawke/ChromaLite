@@ -1,4 +1,5 @@
 #include "AppTypes.h"
+#include "Localization.h"
 #include "MonitorService.h"
 #include "SettingsStore.h"
 
@@ -18,6 +19,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 
 using Microsoft::WRL::ComPtr;
@@ -29,6 +31,7 @@ namespace {
 constexpr wchar_t kWindowClass[] = L"ChromaLite.MainWindow";
 constexpr wchar_t kWindowTitle[] = L"ChromaLite";
 constexpr UINT kTrayMessage = WM_APP + 42;
+constexpr UINT kMonitorReadyMessage = WM_APP + 43;
 constexpr UINT_PTR kHardwareTimer = 1;
 constexpr UINT_PTR kToastTimer = 2;
 constexpr UINT_PTR kRefreshTimer = 3;
@@ -155,6 +158,7 @@ enum class HitKind {
     SavePreset,
     Reset,
     Startup,
+    Language,
     ModalSave,
     ModalCancel,
 };
@@ -185,14 +189,15 @@ public:
 
     int Run(int showCommand, bool startInTray) {
         if (!InitializeWindow(showCommand, startInTray)) {
-            MessageBoxW(nullptr, L"ChromaLite 初始化失败。", kWindowTitle, MB_ICONERROR | MB_OK);
+            MessageBoxW(nullptr, T(TextId::InitializationFailed), kWindowTitle, MB_ICONERROR | MB_OK);
             return 1;
         }
 
-        monitorService_.Refresh();
+        monitorService_.Refresh(false);
         ClampMonitorSelection();
         monitorService_.ApplyGamma(settings_.current, settings_.targetAllMonitors, settings_.selectedMonitor);
         RegisterPresetHotkeys();
+        StartMonitorRefresh();
         InvalidateRect(window_, nullptr, FALSE);
 
         MSG message{};
@@ -405,6 +410,10 @@ private:
         hits_.push_back({kind, index, rect});
     }
 
+    const wchar_t* T(TextId id) const {
+        return Translate(settings_.language, id);
+    }
+
     void Render() {
         if (FAILED(EnsureRenderTarget())) {
             return;
@@ -442,11 +451,11 @@ private:
         DrawTextLine(L"Lite", D2D1::RectF(151, 27, 205, 55), headingFormat_.Get(), Color(0x38BDF8));
         DrawTextLine(L"DISPLAY, REFINED", D2D1::RectF(81, 52, 205, 70), smallFormat_.Get(), Color(0x64748B));
 
-        DrawTextLine(L"应用范围", D2D1::RectF(27, 100, 200, 122), smallFormat_.Get(), Color(0x64748B));
+        DrawTextLine(T(TextId::ApplicationScope), D2D1::RectF(27, 100, 200, 122), smallFormat_.Get(), Color(0x64748B));
 
         float y = 128.0F;
         const D2D1_RECT_F allRect = D2D1::RectF(20, y, 208, y + 42);
-        DrawTargetButton(allRect, L"全部显示器", L"ALL", settings_.targetAllMonitors);
+        DrawTargetButton(allRect, T(TextId::AllDisplays), L"ALL", settings_.targetAllMonitors);
         AddHit(HitKind::TargetAll, -1, allRect);
         y += 48.0F;
 
@@ -456,27 +465,42 @@ private:
             const auto& monitor = monitors[index];
             const D2D1_RECT_F monitorRect = D2D1::RectF(20, y, 208, y + 42);
             std::wstring badge = monitor.primary ? L"P" : std::to_wstring(index + 1);
+            const std::wstring monitorName = monitor.friendlyName.empty()
+                ? T(monitor.primary ? TextId::PrimaryMonitor : TextId::Monitor)
+                : monitor.friendlyName;
             DrawTargetButton(
                 monitorRect,
-                Truncate(monitor.friendlyName, 20),
+                Truncate(monitorName, 20),
                 badge,
                 !settings_.targetAllMonitors && settings_.selectedMonitor == index);
             AddHit(HitKind::TargetMonitor, index, monitorRect);
             y += 46.0F;
         }
         if (monitors.empty()) {
-            DrawTextLine(L"未发现活动显示器", D2D1::RectF(28, y, 205, y + 30), bodyFormat_.Get(), Color(0x94A3B8));
+            DrawTextLine(T(TextId::NoActiveDisplays), D2D1::RectF(28, y, 205, y + 30), bodyFormat_.Get(), Color(0x94A3B8));
         }
 
-        const float footerY = size.height - 116.0F;
-        DrawTextLine(L"常驻选项", D2D1::RectF(27, footerY, 200, footerY + 22), smallFormat_.Get(), Color(0x64748B));
-        const D2D1_RECT_F startupRect = D2D1::RectF(20, footerY + 27, 208, footerY + 69);
+        const float footerY = size.height - 170.0F;
+        DrawTextLine(T(TextId::Preferences), D2D1::RectF(27, footerY, 200, footerY + 22), smallFormat_.Get(), Color(0x64748B));
+
+        const D2D1_RECT_F languageRect = D2D1::RectF(20, footerY + 27, 208, footerY + 69);
+        FillRounded(languageRect, 10, Color(0x111827));
+        DrawTextLine(T(TextId::Language), D2D1::RectF(34, footerY + 38, 145, footerY + 62), bodyFormat_.Get(), Color(0xCBD5E1));
+        const D2D1_RECT_F languagePill = D2D1::RectF(150, footerY + 35, 195, footerY + 61);
+        FillRounded(languagePill, 13, Color(0x1E3A5F));
+        DrawTextLine(
+            settings_.language == UiLanguage::Chinese ? T(TextId::Chinese) : T(TextId::English),
+            D2D1::RectF(languagePill.left + 3, languagePill.top + 5, languagePill.right - 3, languagePill.bottom - 3),
+            smallFormat_.Get(), Color(0x7DD3FC), DWRITE_TEXT_ALIGNMENT_CENTER);
+        AddHit(HitKind::Language, -1, languageRect);
+
+        const D2D1_RECT_F startupRect = D2D1::RectF(20, footerY + 76, 208, footerY + 118);
         FillRounded(startupRect, 10, Color(0x111827));
-        DrawTextLine(L"开机自动启动", D2D1::RectF(34, footerY + 38, 160, footerY + 62), bodyFormat_.Get(), Color(0xCBD5E1));
-        DrawToggle(D2D1::RectF(166, footerY + 38, 194, footerY + 56), settings_.startWithWindows);
+        DrawTextLine(T(TextId::StartWithWindows), D2D1::RectF(34, footerY + 87, 164, footerY + 111), bodyFormat_.Get(), Color(0xCBD5E1));
+        DrawToggle(D2D1::RectF(166, footerY + 87, 194, footerY + 105), settings_.startWithWindows);
         AddHit(HitKind::Startup, -1, startupRect);
 
-        DrawTextLine(L"v0.1.0  ·  Native x64", D2D1::RectF(28, size.height - 31, 205, size.height - 10), smallFormat_.Get(), Color(0x475569));
+        DrawTextLine(L"v0.2.0  ·  Native x64", D2D1::RectF(28, size.height - 31, 205, size.height - 10), smallFormat_.Get(), Color(0x475569));
     }
 
     void DrawTargetButton(const D2D1_RECT_F& rect, const std::wstring& label, const std::wstring& badge, bool selected) {
@@ -504,8 +528,8 @@ private:
         const float right = size.width - 28.0F;
         const float contentWidth = right - left;
 
-        DrawTextLine(L"调出恰到好处的画面", D2D1::RectF(left, 25, right - 220, 66), titleFormat_.Get(), Color(0xF8FAFC));
-        DrawTextLine(L"实时微调，保存方案，随时一键切换。", D2D1::RectF(left, 64, right - 180, 87), bodyFormat_.Get(), Color(0x94A3B8));
+        DrawTextLine(T(TextId::HeroTitle), D2D1::RectF(left, 25, right - 220, 66), titleFormat_.Get(), Color(0xF8FAFC));
+        DrawTextLine(T(TextId::HeroSubtitle), D2D1::RectF(left, 64, right - 180, 87), bodyFormat_.Get(), Color(0x94A3B8));
 
         if (!statusMessage_.empty()) {
             const D2D1_RECT_F toast = D2D1::RectF(right - 270, 31, right, 67);
@@ -521,19 +545,19 @@ private:
         SetBrush(Color(0xFFFFFF, 0.09F));
         renderTarget_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(hero.right - 170, hero.bottom + 28), 130, 80), solidBrush_.Get());
 
-        DrawTextLine(L"当前画面", D2D1::RectF(left + 25, 113, left + 160, 137), smallFormat_.Get(), Color(0xDBEAFE));
+        DrawTextLine(T(TextId::CurrentPicture), D2D1::RectF(left + 25, 113, left + 180, 137), smallFormat_.Get(), Color(0xDBEAFE));
         const std::wstring scope = settings_.targetAllMonitors
-            ? L"全部显示器"
+            ? T(TextId::AllDisplays)
             : CurrentMonitorName();
         DrawTextLine(scope, D2D1::RectF(left + 25, 140, left + 295, 174), headingFormat_.Get(), Color(0xFFFFFF));
         const std::wstring apiStatus = monitorService_.HasBacklightSupport(settings_.targetAllMonitors, settings_.selectedMonitor)
-            ? L"软件色彩 + DDC/CI 硬件背光"
-            : L"软件色彩模式 · 当前设备无 DDC/CI";
+            ? T(TextId::SoftwareAndDdc)
+            : T(TextId::SoftwareOnly);
         DrawTextLine(apiStatus, D2D1::RectF(left + 25, 181, left + 345, 204), smallFormat_.Get(), Color(0xDBEAFE));
 
-        DrawHeroMetric(L"亮度", std::to_wstring(settings_.current.brightness) + L"%", hero.right - 385, 125);
-        DrawHeroMetric(L"对比", std::to_wstring(settings_.current.contrast) + L"%", hero.right - 255, 125);
-        DrawHeroMetric(L"Gamma", GammaText(settings_.current.gamma), hero.right - 125, 125);
+        DrawHeroMetric(T(TextId::BrightnessShort), std::to_wstring(settings_.current.brightness) + L"%", hero.right - 385, 125);
+        DrawHeroMetric(T(TextId::ContrastShort), std::to_wstring(settings_.current.contrast) + L"%", hero.right - 255, 125);
+        DrawHeroMetric(T(TextId::Gamma), GammaText(settings_.current.gamma), hero.right - 125, 125);
 
         constexpr float gap = 18.0F;
         constexpr float presetWidth = 286.0F;
@@ -545,7 +569,7 @@ private:
         DrawControlsCard(controls);
         DrawPresetsCard(presets);
 
-        DrawTextLine(L"提示：HDR、显卡驱动或第三方校色软件可能覆盖软件调色；Ctrl + Alt + 0 可随时安全恢复。",
+        DrawTextLine(T(TextId::SafetyHint),
             D2D1::RectF(left + 2, size.height - 38, right, size.height - 13), smallFormat_.Get(), Color(0x64748B));
     }
 
@@ -557,17 +581,19 @@ private:
     void DrawControlsCard(const D2D1_RECT_F& rect) {
         FillRounded(rect, 18, Color(0x171E2B));
         StrokeRounded(rect, 18, Color(0x263244));
-        DrawTextLine(L"画面微调", D2D1::RectF(rect.left + 24, rect.top + 19, rect.right - 160, rect.top + 48),
+        DrawTextLine(T(TextId::PictureTuning), D2D1::RectF(rect.left + 24, rect.top + 19, rect.right - 160, rect.top + 48),
             headingFormat_.Get(), Color(0xF1F5F9));
 
         const D2D1_RECT_F resetRect = D2D1::RectF(rect.right - 114, rect.top + 17, rect.right - 20, rect.top + 47);
         FillRounded(resetRect, 15, Color(0x252F40));
-        DrawTextLine(L"恢复默认", D2D1::RectF(resetRect.left + 8, resetRect.top + 6, resetRect.right - 8, resetRect.bottom - 4),
+        DrawTextLine(T(TextId::ResetDefaults), D2D1::RectF(resetRect.left + 8, resetRect.top + 6, resetRect.right - 8, resetRect.bottom - 4),
             smallFormat_.Get(), Color(0xCBD5E1), DWRITE_TEXT_ALIGNMENT_CENTER);
         AddHit(HitKind::Reset, -1, resetRect);
 
-        const std::array<std::wstring, 5> labels = {L"亮度", L"对比度", L"Gamma", L"护眼暖度", L"硬件背光"};
-        const std::array<std::wstring, 5> hints = {L"软件明暗", L"层次强弱", L"中间调", L"减少蓝光", L"DDC/CI"};
+        const std::array<std::wstring, 5> labels = {
+            T(TextId::Brightness), T(TextId::Contrast), T(TextId::Gamma), T(TextId::EyeWarmth), T(TextId::HardwareBacklight)};
+        const std::array<std::wstring, 5> hints = {
+            T(TextId::SoftwareLuma), T(TextId::LayerStrength), T(TextId::Midtones), T(TextId::ReduceBlueLight), T(TextId::DdcCi)};
         const std::array<int, 5> values = {
             settings_.current.brightness,
             settings_.current.contrast,
@@ -624,9 +650,9 @@ private:
     void DrawPresetsCard(const D2D1_RECT_F& rect) {
         FillRounded(rect, 18, Color(0x171E2B));
         StrokeRounded(rect, 18, Color(0x263244));
-        DrawTextLine(L"快捷预设", D2D1::RectF(rect.left + 21, rect.top + 19, rect.right - 20, rect.top + 47),
+        DrawTextLine(T(TextId::QuickPresets), D2D1::RectF(rect.left + 21, rect.top + 19, rect.right - 20, rect.top + 47),
             headingFormat_.Get(), Color(0xF1F5F9));
-        DrawTextLine(L"Ctrl + Alt + 数字键", D2D1::RectF(rect.left + 21, rect.top + 48, rect.right - 20, rect.top + 68),
+        DrawTextLine(T(TextId::HotkeyHint), D2D1::RectF(rect.left + 21, rect.top + 48, rect.right - 20, rect.top + 68),
             smallFormat_.Get(), Color(0x64748B));
 
         const float listTop = rect.top + 77;
@@ -670,7 +696,7 @@ private:
         const D2D1_RECT_F saveRect = D2D1::RectF(rect.left + 15, saveTop, rect.right - 15, saveTop + saveHeight);
         const bool canSave = settings_.presets.size() < 9;
         FillRounded(saveRect, 12, canSave ? Color(0x2563EB) : Color(0x334155));
-        DrawTextLine(canSave ? L"＋  保存当前为预设" : L"最多保存 9 个预设",
+        DrawTextLine(canSave ? T(TextId::SaveCurrentPreset) : T(TextId::PresetLimit),
             D2D1::RectF(saveRect.left + 10, saveRect.top + 10, saveRect.right - 10, saveRect.bottom - 6),
             bodyFormat_.Get(), canSave ? Color(0xFFFFFF) : Color(0x94A3B8), DWRITE_TEXT_ALIGNMENT_CENTER);
         if (canSave) {
@@ -689,10 +715,10 @@ private:
         const D2D1_RECT_F modal = D2D1::RectF(left, top, left + width, top + height);
         FillRounded(modal, 20, Color(0x171E2B));
         StrokeRounded(modal, 20, Color(0x334155));
-        DrawTextLine(L"保存画面预设", D2D1::RectF(left + 25, top + 21, modal.right - 25, top + 51),
+        DrawTextLine(T(TextId::SavePresetTitle), D2D1::RectF(left + 25, top + 21, modal.right - 25, top + 51),
             headingFormat_.Get(), Color(0xF8FAFC));
         const int slot = FirstFreeHotkeySlot(settings_.presets);
-        DrawTextLine(L"将自动绑定 Ctrl + Alt + " + std::to_wstring(slot),
+        DrawTextLine(std::wstring(T(TextId::AutoBindHotkey)) + std::to_wstring(slot),
             D2D1::RectF(left + 25, top + 54, modal.right - 25, top + 76),
             smallFormat_.Get(), Color(0x94A3B8));
 
@@ -704,9 +730,9 @@ private:
         const D2D1_RECT_F saveRect = D2D1::RectF(modal.right - 108, modal.bottom - 58, modal.right - 25, modal.bottom - 20);
         FillRounded(cancelRect, 11, Color(0x293446));
         FillRounded(saveRect, 11, Color(0x2563EB));
-        DrawTextLine(L"取消", D2D1::RectF(cancelRect.left, cancelRect.top + 8, cancelRect.right, cancelRect.bottom - 5),
+        DrawTextLine(T(TextId::Cancel), D2D1::RectF(cancelRect.left, cancelRect.top + 8, cancelRect.right, cancelRect.bottom - 5),
             bodyFormat_.Get(), Color(0xCBD5E1), DWRITE_TEXT_ALIGNMENT_CENTER);
-        DrawTextLine(L"保存", D2D1::RectF(saveRect.left, saveRect.top + 8, saveRect.right, saveRect.bottom - 5),
+        DrawTextLine(T(TextId::Save), D2D1::RectF(saveRect.left, saveRect.top + 8, saveRect.right, saveRect.bottom - 5),
             bodyFormat_.Get(), Color(0xFFFFFF), DWRITE_TEXT_ALIGNMENT_CENTER);
         AddHit(HitKind::ModalCancel, -1, cancelRect);
         AddHit(HitKind::ModalSave, -1, saveRect);
@@ -729,9 +755,13 @@ private:
     std::wstring CurrentMonitorName() const {
         const auto& monitors = monitorService_.Monitors();
         if (settings_.selectedMonitor >= 0 && settings_.selectedMonitor < static_cast<int>(monitors.size())) {
-            return Truncate(monitors[settings_.selectedMonitor].friendlyName, 34);
+            const auto& monitor = monitors[settings_.selectedMonitor];
+            const std::wstring name = monitor.friendlyName.empty()
+                ? T(monitor.primary ? TextId::PrimaryMonitor : TextId::Monitor)
+                : monitor.friendlyName;
+            return Truncate(name, 34);
         }
-        return L"当前显示器";
+        return T(TextId::CurrentDisplay);
     }
 
     std::optional<HitTarget> HitTest(float x, float y) const {
@@ -785,6 +815,9 @@ private:
             break;
         case HitKind::Startup:
             ToggleStartup();
+            break;
+        case HitKind::Language:
+            ToggleLanguage();
             break;
         case HitKind::ModalSave:
             CommitSavePreset();
@@ -841,7 +874,11 @@ private:
             SetTimer(window_, kHardwareTimer, 1, nullptr);
         }
         SaveSettings();
-        ShowStatus(gammaOk ? L"已应用「" + settings_.presets[index].name + L"」" : L"软件调色未被驱动接受", !gammaOk);
+        ShowStatus(
+            gammaOk
+                ? std::wstring(T(TextId::AppliedPrefix)) + settings_.presets[index].name + T(TextId::AppliedSuffix)
+                : T(TextId::DriverRejected),
+            !gammaOk);
         InvalidateRect(window_, nullptr, FALSE);
     }
 
@@ -849,7 +886,7 @@ private:
         if (index < 0 || index >= static_cast<int>(settings_.presets.size())) {
             return;
         }
-        const std::wstring prompt = L"删除预设「" + settings_.presets[index].name + L"」？";
+        const std::wstring prompt = std::wstring(T(TextId::DeletePrefix)) + settings_.presets[index].name + T(TextId::DeleteSuffix);
         if (MessageBoxW(window_, prompt.c_str(), kWindowTitle, MB_ICONQUESTION | MB_YESNO) != IDYES) {
             return;
         }
@@ -874,7 +911,7 @@ private:
         presetEdit_ = CreateWindowExW(
             0,
             L"EDIT",
-            (L"我的预设 " + std::to_wstring(settings_.presets.size() + 1)).c_str(),
+            (std::wstring(T(TextId::DefaultPresetPrefix)) + std::to_wstring(settings_.presets.size() + 1)).c_str(),
             WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
             0, 0, 100, 24,
             window_,
@@ -896,7 +933,7 @@ private:
         GetWindowTextW(presetEdit_, name.data(), static_cast<int>(name.size()));
         name.resize(std::wcslen(name.c_str()));
         if (name.empty()) {
-            ShowStatus(L"请输入预设名称", true);
+            ShowStatus(T(TextId::EnterPresetName), true);
             SetFocus(presetEdit_);
             return;
         }
@@ -909,7 +946,7 @@ private:
         RegisterPresetHotkeys();
         SaveSettings();
         EndSavePreset();
-        ShowStatus(L"已保存「" + savedName + L"」");
+        ShowStatus(std::wstring(T(TextId::SavedPrefix)) + savedName + T(TextId::SavedSuffix));
     }
 
     void EndSavePreset() {
@@ -929,7 +966,7 @@ private:
         settings_.current.warmth = 0;
         const bool success = monitorService_.ResetGamma();
         SaveSettings();
-        ShowStatus(success ? L"软件色彩已恢复默认" : L"恢复请求未被驱动接受", !success);
+        ShowStatus(success ? T(TextId::ResetSuccess) : T(TextId::ResetFailed), !success);
         InvalidateRect(window_, nullptr, FALSE);
     }
 
@@ -937,11 +974,32 @@ private:
         const bool target = !settings_.startWithWindows;
         if (settingsStore_.SetStartWithWindows(target)) {
             settings_.startWithWindows = target;
-            ShowStatus(target ? L"已开启开机启动" : L"已关闭开机启动");
+            ShowStatus(target ? T(TextId::StartupEnabled) : T(TextId::StartupDisabled));
         } else {
-            ShowStatus(L"无法更新开机启动设置", true);
+            ShowStatus(T(TextId::StartupFailed), true);
         }
         SaveSettings();
+        InvalidateRect(window_, nullptr, FALSE);
+    }
+
+    void ToggleLanguage() {
+        const UiLanguage next = settings_.language == UiLanguage::Chinese
+            ? UiLanguage::English
+            : UiLanguage::Chinese;
+
+        const std::array<TextId, 3> builtInNames = {TextId::ClearDay, TextId::SoftNight, TextId::CinemaBoost};
+        for (std::size_t index = 0; index < settings_.presets.size() && index < builtInNames.size(); ++index) {
+            const TextId id = builtInNames[index];
+            const std::wstring& name = settings_.presets[index].name;
+            if (name == Translate(UiLanguage::Chinese, id) || name == Translate(UiLanguage::English, id)) {
+                settings_.presets[index].name = Translate(next, id);
+            }
+        }
+
+        settings_.language = next;
+        SaveSettings();
+        UpdateTrayTooltip();
+        ShowStatus(T(next == UiLanguage::Chinese ? TextId::LanguageChangedChinese : TextId::LanguageChangedEnglish));
         InvalidateRect(window_, nullptr, FALSE);
     }
 
@@ -986,7 +1044,7 @@ private:
             conflict = true;
         }
         if (conflict) {
-            ShowStatus(L"部分全局快捷键已被其他程序占用", true);
+            ShowStatus(T(TextId::HotkeyConflict), true);
         }
     }
 
@@ -1015,12 +1073,21 @@ private:
         trayData_.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
         trayData_.uCallbackMessage = kTrayMessage;
         trayData_.hIcon = trayIcon_;
-        wcscpy_s(trayData_.szTip, L"ChromaLite · 显示器画面调整");
+        wcscpy_s(trayData_.szTip, T(TextId::TrayTip));
         trayAdded_ = Shell_NotifyIconW(NIM_ADD, &trayData_) != FALSE;
         if (trayAdded_) {
             trayData_.uVersion = NOTIFYICON_VERSION_4;
             Shell_NotifyIconW(NIM_SETVERSION, &trayData_);
         }
+    }
+
+    void UpdateTrayTooltip() {
+        if (!trayAdded_) {
+            return;
+        }
+        trayData_.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+        wcscpy_s(trayData_.szTip, T(TextId::TrayTip));
+        Shell_NotifyIconW(NIM_MODIFY, &trayData_);
     }
 
     void RemoveTrayIcon() {
@@ -1036,8 +1103,8 @@ private:
             settings_.firstTrayHintShown = true;
             SaveSettings();
             trayData_.uFlags = NIF_INFO;
-            wcscpy_s(trayData_.szInfoTitle, L"ChromaLite 仍在运行");
-            wcscpy_s(trayData_.szInfo, L"可从系统托盘打开，预设快捷键继续有效。");
+            wcscpy_s(trayData_.szInfoTitle, T(TextId::TrayInfoTitle));
+            wcscpy_s(trayData_.szInfo, T(TextId::TrayInfoBody));
             trayData_.dwInfoFlags = NIIF_INFO;
             Shell_NotifyIconW(NIM_MODIFY, &trayData_);
             trayData_.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
@@ -1055,10 +1122,10 @@ private:
 
     void ShowTrayMenu() {
         HMENU menu = CreatePopupMenu();
-        AppendMenuW(menu, MF_STRING, kCommandOpen, L"打开 ChromaLite");
-        AppendMenuW(menu, MF_STRING, kCommandReset, L"恢复软件色彩默认值");
+        AppendMenuW(menu, MF_STRING, kCommandOpen, T(TextId::TrayOpen));
+        AppendMenuW(menu, MF_STRING, kCommandReset, T(TextId::TrayReset));
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(menu, MF_STRING, kCommandExit, L"退出");
+        AppendMenuW(menu, MF_STRING, kCommandExit, T(TextId::Exit));
         POINT point{};
         GetCursorPos(&point);
         SetForegroundWindow(window_);
@@ -1103,8 +1170,30 @@ private:
         SetTimer(window_, kRefreshTimer, 1200, nullptr);
     }
 
-    void RefreshMonitorsAndRestore() {
-        monitorService_.Refresh();
+    void StartMonitorRefresh() {
+        if (monitorRefreshInFlight_) {
+            return;
+        }
+        monitorRefreshInFlight_ = true;
+        const HWND destination = window_;
+        std::thread([destination] {
+            auto refreshed = std::make_unique<MonitorService>();
+            refreshed->Refresh(true);
+            MonitorService* result = refreshed.release();
+            if (!PostMessageW(destination, kMonitorReadyMessage, 0, reinterpret_cast<LPARAM>(result))) {
+                delete result;
+            }
+        }).detach();
+    }
+
+    void CompleteMonitorRefresh(MonitorService* refreshed) {
+        std::unique_ptr<MonitorService> result(refreshed);
+        if (!result) {
+            monitorRefreshInFlight_ = false;
+            return;
+        }
+        monitorService_ = std::move(*result);
+        monitorRefreshInFlight_ = false;
         ClampMonitorSelection();
         monitorService_.ApplyGamma(settings_.current, settings_.targetAllMonitors, settings_.selectedMonitor);
         InvalidateRect(window_, nullptr, FALSE);
@@ -1224,6 +1313,9 @@ private:
         case kTrayMessage:
             HandleTrayMessage(lParam);
             return 0;
+        case kMonitorReadyMessage:
+            CompleteMonitorRefresh(reinterpret_cast<MonitorService*>(lParam));
+            return 0;
         default:
             break;
         }
@@ -1276,7 +1368,7 @@ private:
                 settings_.targetAllMonitors,
                 settings_.selectedMonitor);
             if (!success) {
-                ShowStatus(L"硬件背光写入失败，请确认显示器已开启 DDC/CI", true);
+                ShowStatus(T(TextId::BacklightFailed), true);
             }
             SaveSettings();
             break;
@@ -1288,7 +1380,7 @@ private:
             break;
         case kRefreshTimer:
             KillTimer(window_, kRefreshTimer);
-            RefreshMonitorsAndRestore();
+            StartMonitorRefresh();
             break;
         default:
             break;
@@ -1314,6 +1406,7 @@ private:
     bool exiting_ = false;
     bool namingPreset_ = false;
     bool trayAdded_ = false;
+    bool monitorRefreshInFlight_ = false;
     int draggingSlider_ = -1;
     int presetScroll_ = 0;
 

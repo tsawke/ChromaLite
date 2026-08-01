@@ -34,6 +34,19 @@ MonitorService::~MonitorService() {
     ReleasePhysicalMonitors();
 }
 
+MonitorService::MonitorService(MonitorService&& other) noexcept {
+    monitors_.swap(other.monitors_);
+}
+
+MonitorService& MonitorService::operator=(MonitorService&& other) noexcept {
+    if (this != &other) {
+        ReleasePhysicalMonitors();
+        monitors_.clear();
+        monitors_.swap(other.monitors_);
+    }
+    return *this;
+}
+
 void MonitorService::ReleasePhysicalMonitors() {
     for (auto& monitor : monitors_) {
         if (!monitor.physicalMonitors.empty()) {
@@ -45,9 +58,10 @@ void MonitorService::ReleasePhysicalMonitors() {
     }
 }
 
-void MonitorService::Refresh() {
+void MonitorService::Refresh(bool probeHardware) {
     ReleasePhysicalMonitors();
     monitors_.clear();
+    probeHardware_ = probeHardware;
     EnumDisplayMonitors(nullptr, nullptr, EnumCallback, reinterpret_cast<LPARAM>(this));
 
     std::stable_sort(monitors_.begin(), monitors_.end(), [](const MonitorDevice& left, const MonitorDevice& right) {
@@ -84,7 +98,12 @@ void MonitorService::AddMonitor(HMONITOR handle) {
     if (EnumDisplayDevicesW(info.szDevice, 0, &display, 0) && display.DeviceString[0] != L'\0') {
         device.friendlyName = display.DeviceString;
     } else {
-        device.friendlyName = device.primary ? L"主显示器" : L"显示器";
+        device.friendlyName.clear();
+    }
+
+    if (!probeHardware_) {
+        monitors_.push_back(std::move(device));
+        return;
     }
 
     DWORD physicalCount = 0;

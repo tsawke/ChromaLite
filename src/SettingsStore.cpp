@@ -1,5 +1,7 @@
 #include "SettingsStore.h"
 
+#include "Localization.h"
+
 #include <windows.h>
 #include <shlobj.h>
 
@@ -23,11 +25,16 @@ Preset MakePreset(const wchar_t* name, int brightness, int contrast, int gamma, 
     return preset;
 }
 
-std::vector<Preset> DefaultPresets() {
+UiLanguage DetectSystemLanguage() {
+    const LANGID language = GetUserDefaultUILanguage();
+    return PRIMARYLANGID(language) == LANG_CHINESE ? UiLanguage::Chinese : UiLanguage::English;
+}
+
+std::vector<Preset> DefaultPresets(UiLanguage language) {
     return {
-        MakePreset(L"清晰日常", 50, 50, 100, 0, 55, 1),
-        MakePreset(L"柔和夜间", 42, 48, 92, 58, 25, 2),
-        MakePreset(L"影音增强", 52, 62, 108, 8, 65, 3),
+        MakePreset(Translate(language, TextId::ClearDay), 50, 50, 100, 0, 55, 1),
+        MakePreset(Translate(language, TextId::SoftNight), 42, 48, 92, 58, 25, 2),
+        MakePreset(Translate(language, TextId::CinemaBoost), 52, 62, 108, 8, 65, 3),
     };
 }
 
@@ -69,6 +76,12 @@ void SettingsStore::WriteString(const wchar_t* section, const wchar_t* key, cons
 
 AppSettings SettingsStore::Load() const {
     AppSettings settings;
+    const int storedLanguage = ReadInt(L"App", L"Language", -1);
+    settings.language = storedLanguage == static_cast<int>(UiLanguage::Chinese)
+        ? UiLanguage::Chinese
+        : storedLanguage == static_cast<int>(UiLanguage::English)
+            ? UiLanguage::English
+            : DetectSystemLanguage();
     settings.current.brightness = std::clamp(ReadInt(L"Current", L"Brightness", 50), 0, 100);
     settings.current.contrast = std::clamp(ReadInt(L"Current", L"Contrast", 50), 0, 100);
     settings.current.gamma = std::clamp(ReadInt(L"Current", L"Gamma", 100), 60, 240);
@@ -83,7 +96,7 @@ AppSettings SettingsStore::Load() const {
     for (int index = 0; index < presetCount; ++index) {
         const std::wstring section = PresetSection(index);
         Preset preset;
-        preset.name = ReadString(section.c_str(), L"Name", L"未命名预设");
+        preset.name = ReadString(section.c_str(), L"Name", Translate(settings.language, TextId::UnnamedPreset));
         preset.tuning.brightness = std::clamp(ReadInt(section.c_str(), L"Brightness", 50), 0, 100);
         preset.tuning.contrast = std::clamp(ReadInt(section.c_str(), L"Contrast", 50), 0, 100);
         preset.tuning.gamma = std::clamp(ReadInt(section.c_str(), L"Gamma", 100), 60, 240);
@@ -93,7 +106,7 @@ AppSettings SettingsStore::Load() const {
         settings.presets.push_back(std::move(preset));
     }
     if (settings.presets.empty()) {
-        settings.presets = DefaultPresets();
+        settings.presets = DefaultPresets(settings.language);
     }
     return settings;
 }
@@ -107,6 +120,7 @@ void SettingsStore::Save(const AppSettings& settings) const {
     WriteInt(L"App", L"TargetAll", settings.targetAllMonitors ? 1 : 0);
     WriteInt(L"App", L"SelectedMonitor", settings.selectedMonitor);
     WriteInt(L"App", L"TrayHintShown", settings.firstTrayHintShown ? 1 : 0);
+    WriteInt(L"App", L"Language", static_cast<int>(settings.language));
 
     const int count = static_cast<int>(std::min<std::size_t>(settings.presets.size(), 9));
     WriteInt(L"Presets", L"Count", count);
