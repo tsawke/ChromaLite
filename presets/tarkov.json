@@ -1,0 +1,60 @@
+{
+  "$schema": "../docs/preset-pack.schema.json",
+  "schemaVersion": 1,
+  "name": "tarkov",
+  "description": "GammaPanel-inspired Escape from Tarkov presets: default, indoor, night and outdoor.",
+  "presets": [
+    {
+      "id": "default",
+      "name": "default",
+      "default": true,
+      "adjustments": {
+        "brightness": 0,
+        "contrast": 1.0,
+        "gamma": 1.0,
+        "warmth": 0,
+        "backlight": null
+      },
+      "shortcut": "Ctrl+Alt+0"
+    },
+    {
+      "id": "indoor",
+      "name": "indoor",
+      "default": false,
+      "adjustments": {
+        "brightness": 0,
+        "contrast": 1.6,
+        "gamma": 2.6,
+        "warmth": 0,
+        "backlight": null
+      },
+      "shortcut": "F10"
+    },
+    {
+      "id": "night",
+      "name": "night",
+      "default": false,
+      "adjustments": {
+        "brightness": 0,
+        "contrast": 1.3,
+        "gamma": 2.1,
+        "warmth": 0,
+        "backlight": null
+      },
+      "shortcut": "F11"
+    },
+    {
+      "id": "outdoor",
+      "name": "outdoor",
+      "default": false,
+      "adjustments": {
+        "brightness": 5,
+        "contrast": 1.18,
+        "gamma": 1.4,
+        "warmth": 0,
+        "backlight": null
+      },
+      "shortcut": "F9"
+    }
+  ]
+}

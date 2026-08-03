@@ -8,15 +8,16 @@
 
 ChromaLite carries forward GammaPanel's best ideas—live tuning, saved profiles and instant hotkey switching—while adding modern multi-monitor support, a system tray experience, high-DPI rendering, DDC/CI backlight control and recovery after sleep.
 
-> Current version: `0.2.0`. 中文文档：[README.md](README.md).
+> Current version: `0.3.0`. 中文文档：[README.md](README.md).
 
 ## Features
 
 - Live software brightness, contrast, Gamma and warmth adjustments
 - DDC/CI hardware backlight control with automatic capability detection
 - Apply to all displays or one selected display
-- Up to nine custom presets bound to `Ctrl + Alt + 1…9`
-- Fixed `Ctrl + Alt + 0` safety shortcut for resetting software color
+- Every pack contains exactly one `default` plus up to nine custom presets
+- Independently configurable shortcuts: function keys except F12, or modified letters, numbers and navigation keys
+- Import JSON packs, export the current picture, or export the complete preset pack
 - Chinese and English interface with runtime switching and Windows-language detection
 - System tray, start-with-Windows option and single-instance behavior
 - Automatic rediscovery and restoration after display changes or system resume
@@ -30,8 +31,9 @@ ChromaLite carries forward GammaPanel's best ideas—live tuning, saved profiles
 | Drag brightness / contrast / Gamma / warmth | Updates the software Gamma Ramp immediately |
 | Drag hardware backlight | Writes DDC/CI after a short debounce |
 | Select a preset | Applies it to the current display scope |
-| `Ctrl + Alt + 1…9` | Applies the corresponding preset globally |
-| `Ctrl + Alt + 0` | Resets software color on all active displays |
+| Click a preset's key badge | Record, replace or clear its global shortcut |
+| Import JSON | Validate a pack and replace the current preset library |
+| Export current / Export pack | Save an importable UTF-8 JSON preset file |
 | Close the main window | Keeps ChromaLite running in the system tray |
 
 Settings are stored in `%APPDATA%\ChromaLite\settings.ini`. ChromaLite does not require administrator privileges and never uploads display information.
@@ -44,6 +46,6 @@ Windows 10/11 and Visual Studio 2022 C++ Build Tools are required.
 .\scripts\build.ps1 -Configuration Release -Test
 ```
 
-The output is `dist\ChromaLite.exe`. Release builds use the static C++ runtime and have no additional runtime dependency.
+The `dist\` output contains `ChromaLite.exe`, the import-ready `presets\tarkov.json` sample and its JSON Schema. Release builds use the static C++ runtime and have no additional runtime dependency.
 
-See [Architecture](docs/architecture.md) for implementation details and the Chinese README for API limitations and official Windows references.
+See [Preset packs](docs/preset-packs.md) for the bilingual format guide and `tarkov` sample. The implementation notes are currently available in [Chinese](docs/architecture.md).

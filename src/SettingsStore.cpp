@@ -13,15 +13,35 @@ namespace chromalite {
 
 namespace {
 
+constexpr int kContrastDataVersion = 3;
+constexpr int kSettingsDataVersion = 4;
+
 std::wstring PresetSection(int index) {
     return L"Preset" + std::to_wstring(index);
 }
 
-Preset MakePreset(const wchar_t* name, int brightness, int contrast, int gamma, int warmth, int backlight, int slot) {
+HotkeyBinding Hotkey(std::uint32_t modifiers, std::uint32_t virtualKey) {
+    return {modifiers, virtualKey};
+}
+
+Preset MakePreset(
+    const wchar_t* name,
+    int brightness,
+    int contrast,
+    int gamma,
+    int warmth,
+    int backlight,
+    HotkeyBinding hotkey,
+    bool isDefault = false,
+    bool applyBacklight = true,
+    BuiltInPreset builtIn = BuiltInPreset::None) {
     Preset preset;
     preset.name = name;
     preset.tuning = {brightness, contrast, gamma, warmth, backlight};
-    preset.hotkeySlot = slot;
+    preset.hotkey = hotkey;
+    preset.isDefault = isDefault;
+    preset.applyBacklight = applyBacklight;
+    preset.builtIn = builtIn;
     return preset;
 }
 
@@ -32,10 +52,18 @@ UiLanguage DetectSystemLanguage() {
 
 std::vector<Preset> DefaultPresets(UiLanguage language) {
     return {
-        MakePreset(Translate(language, TextId::ClearDay), 50, 50, 100, 0, 55, 1),
-        MakePreset(Translate(language, TextId::SoftNight), 42, 48, 92, 58, 25, 2),
-        MakePreset(Translate(language, TextId::CinemaBoost), 52, 62, 108, 8, 65, 3),
+        MakePreset(L"default", 50, 1000, 100, 0, 50, Hotkey(HotkeyControl | HotkeyAlt, L'0'), true, false),
+        MakePreset(Translate(language, TextId::ClearDay), 50, 1000, 100, 0, 55,
+            Hotkey(HotkeyControl | HotkeyAlt, L'1'), false, true, BuiltInPreset::ClearDay),
+        MakePreset(Translate(language, TextId::SoftNight), 42, 986, 92, 58, 25,
+            Hotkey(HotkeyControl | HotkeyAlt, L'2'), false, true, BuiltInPreset::SoftNight),
+        MakePreset(Translate(language, TextId::CinemaBoost), 52, 1084, 108, 8, 65,
+            Hotkey(HotkeyControl | HotkeyAlt, L'3'), false, true, BuiltInPreset::CinemaBoost),
     };
+}
+
+Preset DefaultPreset() {
+    return MakePreset(L"default", 50, 1000, 100, 0, 50, Hotkey(HotkeyControl | HotkeyAlt, L'0'), true, false);
 }
 
 } // namespace
@@ -76,6 +104,14 @@ void SettingsStore::WriteString(const wchar_t* section, const wchar_t* key, cons
 
 AppSettings SettingsStore::Load() const {
     AppSettings settings;
+    const int dataVersion = ReadInt(L"App", L"DataVersion", 2);
+    const auto readContrast = [&](const wchar_t* section) {
+        if (dataVersion >= kContrastDataVersion) {
+            return std::clamp(ReadInt(section, L"Contrast", 1000), 650, 1700);
+        }
+        const int legacy = std::clamp(ReadInt(section, L"Contrast", 50), 0, 150);
+        return std::clamp(650 + legacy * 7, 650, 1700);
+    };
     const int storedLanguage = ReadInt(L"App", L"Language", -1);
     settings.language = storedLanguage == static_cast<int>(UiLanguage::Chinese)
         ? UiLanguage::Chinese
@@ -83,30 +119,68 @@ AppSettings SettingsStore::Load() const {
             ? UiLanguage::English
             : DetectSystemLanguage();
     settings.current.brightness = std::clamp(ReadInt(L"Current", L"Brightness", 50), 0, 100);
-    settings.current.contrast = std::clamp(ReadInt(L"Current", L"Contrast", 50), 0, 100);
-    settings.current.gamma = std::clamp(ReadInt(L"Current", L"Gamma", 100), 60, 240);
+    settings.current.contrast = readContrast(L"Current");
+    settings.current.gamma = std::clamp(ReadInt(L"Current", L"Gamma", 100), 60, 300);
     settings.current.warmth = std::clamp(ReadInt(L"Current", L"Warmth", 0), 0, 100);
     settings.current.backlight = std::clamp(ReadInt(L"Current", L"Backlight", 50), 0, 100);
+    settings.presetPackName = ReadString(L"Presets", L"PackName", L"ChromaLite");
+    settings.presetPackDescription = ReadString(L"Presets", L"PackDescription", L"ChromaLite preset pack");
     settings.targetAllMonitors = ReadInt(L"App", L"TargetAll", 1) != 0;
     settings.selectedMonitor = std::max(0, ReadInt(L"App", L"SelectedMonitor", 0));
     settings.firstTrayHintShown = ReadInt(L"App", L"TrayHintShown", 0) != 0;
     settings.startWithWindows = IsStartWithWindowsEnabled();
 
-    const int presetCount = std::clamp(ReadInt(L"Presets", L"Count", 0), 0, 9);
+    const int presetCount = std::clamp(
+        ReadInt(L"Presets", L"Count", 0),
+        0,
+        static_cast<int>(kMaximumPresets));
     for (int index = 0; index < presetCount; ++index) {
         const std::wstring section = PresetSection(index);
         Preset preset;
         preset.name = ReadString(section.c_str(), L"Name", Translate(settings.language, TextId::UnnamedPreset));
         preset.tuning.brightness = std::clamp(ReadInt(section.c_str(), L"Brightness", 50), 0, 100);
-        preset.tuning.contrast = std::clamp(ReadInt(section.c_str(), L"Contrast", 50), 0, 100);
-        preset.tuning.gamma = std::clamp(ReadInt(section.c_str(), L"Gamma", 100), 60, 240);
+        preset.tuning.contrast = readContrast(section.c_str());
+        preset.tuning.gamma = std::clamp(ReadInt(section.c_str(), L"Gamma", 100), 60, 300);
         preset.tuning.warmth = std::clamp(ReadInt(section.c_str(), L"Warmth", 0), 0, 100);
         preset.tuning.backlight = std::clamp(ReadInt(section.c_str(), L"Backlight", 50), 0, 100);
-        preset.hotkeySlot = std::clamp(ReadInt(section.c_str(), L"HotkeySlot", index + 1), 1, 9);
+        const int legacySlot = std::clamp(ReadInt(section.c_str(), L"HotkeySlot", index + 1), 0, 9);
+        const int storedModifiers = ReadInt(section.c_str(), L"HotkeyModifiers", -1);
+        preset.hotkey.modifiers = static_cast<std::uint32_t>(storedModifiers >= 0
+            ? storedModifiers
+            : HotkeyControl | HotkeyAlt);
+        preset.hotkey.virtualKey = static_cast<std::uint32_t>(ReadInt(
+            section.c_str(),
+            L"HotkeyKey",
+            legacySlot > 0 ? L'0' + legacySlot : 0));
+        preset.isDefault = ReadInt(section.c_str(), L"IsDefault", 0) != 0;
+        const int storedApplyBacklight = ReadInt(section.c_str(), L"ApplyBacklight", -1);
+        preset.applyBacklight = storedApplyBacklight >= 0
+            ? storedApplyBacklight != 0
+            : !preset.isDefault;
+        if (dataVersion < kSettingsDataVersion && preset.isDefault) {
+            preset.applyBacklight = false;
+        }
+        preset.builtIn = static_cast<BuiltInPreset>(std::clamp(ReadInt(section.c_str(), L"BuiltIn", 0), 0, 3));
         settings.presets.push_back(std::move(preset));
     }
     if (settings.presets.empty()) {
         settings.presets = DefaultPresets(settings.language);
+    } else {
+        bool foundDefault = false;
+        for (auto& preset : settings.presets) {
+            if (preset.isDefault && !foundDefault) {
+                foundDefault = true;
+            } else if (preset.isDefault) {
+                preset.isDefault = false;
+            }
+        }
+        if (!foundDefault) {
+            if (settings.presets.size() < kMaximumPresets) {
+                settings.presets.insert(settings.presets.begin(), DefaultPreset());
+            } else {
+                settings.presets.front().isDefault = true;
+            }
+        }
     }
     return settings;
 }
@@ -121,9 +195,15 @@ void SettingsStore::Save(const AppSettings& settings) const {
     WriteInt(L"App", L"SelectedMonitor", settings.selectedMonitor);
     WriteInt(L"App", L"TrayHintShown", settings.firstTrayHintShown ? 1 : 0);
     WriteInt(L"App", L"Language", static_cast<int>(settings.language));
+    WriteInt(L"App", L"DataVersion", kSettingsDataVersion);
 
-    const int count = static_cast<int>(std::min<std::size_t>(settings.presets.size(), 9));
+    const int count = static_cast<int>(std::min(settings.presets.size(), kMaximumPresets));
     WriteInt(L"Presets", L"Count", count);
+    WriteString(L"Presets", L"PackName", settings.presetPackName.empty() ? L"ChromaLite" : settings.presetPackName);
+    WriteString(
+        L"Presets",
+        L"PackDescription",
+        settings.presetPackDescription.empty() ? L"ChromaLite preset pack" : settings.presetPackDescription);
     for (int index = 0; index < count; ++index) {
         const auto& preset = settings.presets[index];
         const std::wstring section = PresetSection(index);
@@ -133,7 +213,11 @@ void SettingsStore::Save(const AppSettings& settings) const {
         WriteInt(section.c_str(), L"Gamma", preset.tuning.gamma);
         WriteInt(section.c_str(), L"Warmth", preset.tuning.warmth);
         WriteInt(section.c_str(), L"Backlight", preset.tuning.backlight);
-        WriteInt(section.c_str(), L"HotkeySlot", preset.hotkeySlot);
+        WriteInt(section.c_str(), L"HotkeyModifiers", static_cast<int>(preset.hotkey.modifiers));
+        WriteInt(section.c_str(), L"HotkeyKey", static_cast<int>(preset.hotkey.virtualKey));
+        WriteInt(section.c_str(), L"IsDefault", preset.isDefault ? 1 : 0);
+        WriteInt(section.c_str(), L"ApplyBacklight", preset.applyBacklight ? 1 : 0);
+        WriteInt(section.c_str(), L"BuiltIn", static_cast<int>(preset.builtIn));
     }
     WritePrivateProfileStringW(nullptr, nullptr, nullptr, path_.c_str());
 }

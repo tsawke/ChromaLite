@@ -4,8 +4,8 @@
 IDR_MANIFEST RT_MANIFEST "app.manifest"
 
 IDR_VERSION VERSIONINFO
- FILEVERSION 0,2,0,0
- PRODUCTVERSION 0,2,0,0
+ FILEVERSION 0,3,0,0
+ PRODUCTVERSION 0,3,0,0
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -22,11 +22,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "ChromaLite contributors\0"
             VALUE "FileDescription", "ChromaLite Display Tuner\0"
-            VALUE "FileVersion", "0.2.0\0"
+            VALUE "FileVersion", "0.3.0\0"
             VALUE "InternalName", "ChromaLite\0"
             VALUE "OriginalFilename", "ChromaLite.exe\0"
             VALUE "ProductName", "ChromaLite\0"
-            VALUE "ProductVersion", "0.2.0\0"
+            VALUE "ProductVersion", "0.3.0\0"
         END
     END
     BLOCK "VarFileInfo"

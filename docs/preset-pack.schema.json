@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:chromalite:preset-pack:1",
+  "title": "ChromaLite preset pack",
+  "type": "object",
+  "required": ["schemaVersion", "name", "presets"],
+  "additionalProperties": true,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "name": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[^\\u0000-\\u001F\\u007F]+$" },
+    "description": { "type": "string", "maxLength": 500, "pattern": "^[^\\u0000-\\u001F\\u007F]*$" },
+    "presets": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "contains": {
+        "type": "object",
+        "required": ["default"],
+        "properties": { "default": { "const": true } }
+      },
+      "minContains": 1,
+      "maxContains": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "default", "adjustments"],
+        "additionalProperties": true,
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "name": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[^\\u0000-\\u001F\\u007F]+$" },
+          "default": { "type": "boolean" },
+          "shortcut": { "type": ["string", "null"], "maxLength": 40 },
+          "adjustments": {
+            "type": "object",
+            "required": ["brightness", "contrast", "gamma"],
+            "additionalProperties": false,
+            "properties": {
+              "brightness": { "type": "number", "minimum": -50, "maximum": 50 },
+              "contrast": { "type": "number", "minimum": 0.65, "maximum": 1.7 },
+              "gamma": { "type": "number", "minimum": 0.6, "maximum": 3.0 },
+              "warmth": { "type": "number", "minimum": 0, "maximum": 100 },
+              "backlight": { "type": ["number", "null"], "minimum": 0, "maximum": 100 }
+            }
+          }
+        }
+      }
+    }
+  }
+}

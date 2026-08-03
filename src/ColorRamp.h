@@ -19,8 +19,8 @@ inline GammaRamp BuildGammaRamp(const DisplayTuning& tuning) {
     GammaRamp ramp;
 
     const double brightnessOffset = (std::clamp(tuning.brightness, 0, 100) - 50.0) / 280.0;
-    const double contrastFactor = 0.65 + std::clamp(tuning.contrast, 0, 100) * 0.007;
-    const double gammaValue = std::clamp(tuning.gamma, 60, 240) / 100.0;
+    const double contrastFactor = std::clamp(tuning.contrast, 650, 1700) / 1000.0;
+    const double gammaValue = std::clamp(tuning.gamma, 60, 300) / 100.0;
     const double warm = std::clamp(tuning.warmth, 0, 100) / 100.0;
     const std::array<double, 3> gains = {1.0, 1.0 - 0.10 * warm, 1.0 - 0.34 * warm};
 

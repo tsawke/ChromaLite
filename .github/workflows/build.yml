@@ -13,9 +13,9 @@ jobs:
       - name: Build and test
         shell: pwsh
         run: .\scripts\build.ps1 -Configuration Release -Test
-      - name: Upload executable
+      - name: Upload distribution
         uses: actions/upload-artifact@v7
         with:
           name: ChromaLite-windows-x64
-          path: dist/ChromaLite.exe
+          path: dist/**
           if-no-files-found: error
