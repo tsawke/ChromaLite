@@ -49,3 +49,7 @@ Windows 10/11 and Visual Studio 2022 C++ Build Tools are required.
 The `dist\` output contains `ChromaLite.exe`, the import-ready `presets\tarkov.json` sample and its JSON Schema. Release builds use the static C++ runtime and have no additional runtime dependency.
 
 See [Preset packs](docs/preset-packs.md) for the bilingual format guide and `tarkov` sample. The implementation notes are currently available in [Chinese](docs/architecture.md).
+
+## License
+
+ChromaLite is available under the [MIT License](LICENSE).

@@ -64,5 +64,6 @@ New-Item -ItemType Directory -Force -Path $presetDistDir | Out-Null
 New-Item -ItemType Directory -Force -Path $docsDistDir | Out-Null
 Copy-Item -LiteralPath (Join-Path $projectRoot 'presets\tarkov.json') -Destination (Join-Path $presetDistDir 'tarkov.json') -Force
 Copy-Item -LiteralPath (Join-Path $projectRoot 'docs\preset-pack.schema.json') -Destination (Join-Path $docsDistDir 'preset-pack.schema.json') -Force
+Copy-Item -LiteralPath (Join-Path $projectRoot 'LICENSE') -Destination (Join-Path $distDir 'LICENSE') -Force
 
 Write-Host "Built $distDir\ChromaLite.exe"

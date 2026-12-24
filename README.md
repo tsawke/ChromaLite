@@ -73,3 +73,7 @@ Windows 官方指出 Gamma Ramp 可能被 HDR、显卡驱动、显示模式变�
 - [RegisterHotKey](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-registerhotkey)
 
 预设包格式、字段范围和 `tarkov` 示例见 [预设包说明](docs/preset-packs.md)；更多实现细节见 [架构说明](docs/architecture.md)。
+
+## 许可证
+
+ChromaLite 采用 [MIT 许可证](LICENSE)。
